@@ -74,7 +74,10 @@ export async function manifestStore(storage,inventory,directory,applyCategories=
     const ids = new Set(next.services.map(s=>s.id));
     if (ids.size !== next.services.length ||
         next.services.some(s=>!next.hosts.some(h=>h.id===s.host)) ||
-        next.repositories.some(repo=>repo.edges.some(edge=>!ids.has(edge.to)))) return null;
+        next.routes.some(route=>!ids.has(route.from) || !ids.has(route.to) ||
+          (route.via!=null && !ids.has(route.via))) ||
+        next.repositories.some(repo=>repo.cards.some(id=>!ids.has(id)) ||
+          repo.edges.some(edge=>!ids.has(edge.from) || !ids.has(edge.to)))) return null;
     const latest = Object.values(data).map(d=>d.updatedAt).sort().at(-1);
     if (latest && Date.parse(latest) > Date.parse(next.generatedAt)) next.generatedAt = latest;
     return next;

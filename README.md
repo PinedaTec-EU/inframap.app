@@ -52,6 +52,8 @@ docker run --rm -p 127.0.0.1:8080:8080 -v inframap-data:/data \
   -e PORTAL_ORIGIN=http://127.0.0.1:8080 inframap
 ```
 
+Login throttling groups attempts by socket peer. Behind a reverse proxy, set `PORTAL_TRUSTED_PROXY_IPS` only to a comma-separated list of exact peer addresses whose proxies overwrite `X-Real-IP` with the actual client IP. Block direct access to the application port. Enforce independent rate limits at the edge, especially when clients share an address.
+
 For a server install, set `PORTAL_ORIGIN` to the exact browser origin. Produce a verifier with `node scripts/password-hash.mjs` using protected stdin. Do not put credentials into the build context.
 
 | Optional setting | Purpose |

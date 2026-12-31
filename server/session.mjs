@@ -1,3 +1,4 @@
+import {isIP} from 'node:net';
 import crypto, {randomBytes, scrypt, timingSafeEqual} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {promisify} from 'node:util';
@@ -36,7 +37,7 @@ export async function makeVerifier(password) {
   return ['scrypt-v1', salt.toString('hex'), key.toString('hex')].join(':');
 }
 
-export async function portalSession({file, origin, account, now = Date.now}) {
+export async function portalSession({file, origin, account, now = Date.now, trustedProxies = process.env.PORTAL_TRUSTED_PROXY_IPS}) {
   if(typeof account!=='string' || !account.trim() || account!==account.trim() || account.length>128)
     throw new Error('Portal requires a valid PORTAL_SUPERADMIN_USERNAME');
   if (!file || !origin) throw new Error('Portal requires PORTAL_PASSWORD_HASH_FILE and PORTAL_ORIGIN');
@@ -48,8 +49,15 @@ export async function portalSession({file, origin, account, now = Date.now}) {
   const checkPassword = passwordCheck(verifier);
   const cookie = secure ? '__Host-inframap' : 'inframap-local';
   const sessions = new Map();
-  let attempts = [];
-  let verifying = false;
+  const proxies = new Set(trustedProxies ? trustedProxies.split(',').map(ip=>ip.trim()) : []);
+  if ([...proxies].some(ip=>!isIP(ip))) throw Error('Invalid trusted proxy address');
+  const attempts = new Map();
+  const verifying = new Set();
+  function peer(request) {
+    const address = request.socket.remoteAddress;
+    const client = request.headers['x-real-ip'];
+    return proxies.has(address) && typeof client==='string' && isIP(client) ? client : address;
+  }
 
   function setCookie(response, id, age) {
     response.setHeader('Set-Cookie', cookie+'='+id+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+age+(secure?'; Secure':''));
@@ -68,23 +76,28 @@ export async function portalSession({file, origin, account, now = Date.now}) {
     catch { return reply(400); }
     const {username,password} = payload ?? {};
     if (typeof password !== 'string' || password.length > 256) return reply(400);
-    attempts = attempts.filter(time=>time>now()-60000);
-    if (verifying || attempts.length >= 5) {
-      response.setHeader('Retry-After','60');
+    const key = peer(request);
+    const time = now();
+    const recent = (attempts.get(key) ?? []).filter(at=>at>time-60000);
+    if (recent.length>=5 || verifying.has(key) || verifying.size>=2) {
+      response.setHeader('Retry-After',recent.length>=5?'60':'1');
       return reply(429);
     }
-    verifying = true;
-    attempts.push(now());
+    // One account, bounded peer history and bounded concurrent password work.
+    attempts.delete(key);
+    if (attempts.size>=4096) attempts.delete(attempts.keys().next().value);
+    attempts.set(key,[...recent,time]);
+    verifying.add(key);
     try {
       if (!await checkPassword(password) || username !== account) return reply(401);
-      attempts = [];
+      attempts.delete(key);
       const id = randomBytes(32).toString('hex');
       for (const [token,end] of sessions) if (end <= now()) sessions.delete(token);
       if (sessions.size >= 8) sessions.delete(sessions.keys().next().value);
       sessions.set(id,now()+lifetime*1000);
       setCookie(response,id,lifetime);
       return reply(200,{username});
-    } finally { verifying = false; }
+    } finally { verifying.delete(key); }
   }
 
   return async function authorize(request,response,respond) {
