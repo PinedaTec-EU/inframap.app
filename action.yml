@@ -1,0 +1,64 @@
+name: Infra Map
+description: Validate or publish a complete inventory revision from a Git commit
+inputs:
+  validate-only:
+    description: Check the document locally without contacting the server
+    default: 'false'
+  endpoint:
+    description: HTTPS origin of the self-hosted application
+  token:
+    description: Repository-scoped publication token
+  document:
+    description: Generated inventory YAML for trusted release jobs. Otherwise reads infra-map.yaml from the commit.
+  repository:
+    description: Inventory owner, subject to server authorization
+    default: ${{ github.repository }}
+  commit:
+    description: Exact source commit
+    default: ${{ github.sha }}
+outputs:
+  revision:
+    description: Validated revision
+    value: ${{ steps.inventory.outputs.revision }}
+  services:
+    description: Number of declared services
+    value: ${{ steps.inventory.outputs.services }}
+  result:
+    description: validated or accepted
+    value: ${{ steps.inventory.outputs.result }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+      with:
+        node-version: '24'
+        package-manager-cache: false
+    - id: prepare
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        runtime="$(mktemp -d "$RUNNER_TEMP/inframap.XXXXXXXX")"
+        mkdir "$runtime/action" "$runtime/server"
+        cp action/{package.json,package-lock.json,index.mjs} "$runtime/action/"
+        cp server/{manifestSchema,manifestFiles,serviceIcons}.mjs "$runtime/server/"
+        cd "$runtime"
+        mv action/package*.json .
+        npm ci --ignore-scripts --no-audit --no-fund
+        echo "runtime=$runtime" >> "$GITHUB_OUTPUT"
+    - id: inventory
+      shell: bash
+      env:
+        RUNTIME_DIR: ${{ steps.prepare.outputs.runtime }}
+        INVENTORY_OWNER: ${{ inputs.repository }}
+        INVENTORY_SHA: ${{ inputs.commit }}
+        INVENTORY_YAML: ${{ inputs.document }}
+        INVENTORY_VALIDATE: ${{ inputs.validate-only }}
+        INVENTORY_ENDPOINT: ${{ inputs.endpoint }}
+        INVENTORY_TOKEN: ${{ inputs.token }}
+      run: node "$RUNTIME_DIR/action/index.mjs"
+    - if: always() && steps.prepare.outputs.runtime != ''
+      shell: bash
+      env:
+        RUNTIME_DIR: ${{ steps.prepare.outputs.runtime }}
+      run: rm -rf -- "$RUNTIME_DIR"

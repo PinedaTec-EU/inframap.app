@@ -1,0 +1,14 @@
+node_modules/
+dist/
+*.log
+.env*
+*.pem
+*.key
+*.sqlite*
+data/
+manifests/
+snapshot.json
+infra-map.y*ml
+.DS_Store
+.codex/
+.playwright*
