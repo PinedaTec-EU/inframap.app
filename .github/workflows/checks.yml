@@ -1,0 +1,46 @@
+name: Checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
+      - run: npx --no-install playwright install --with-deps --only-shell chromium
+      - run: npm run test:browser
+        env:
+          EVIDENCE_DIR: ${{ runner.temp }}/screens
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: synthetic-preview
+          path: ${{ runner.temp }}/screens
+          if-no-files-found: error
+      - id: fixture
+        run: node scripts/test-consumer.mjs
+      - id: action
+        uses: ./
+        with:
+          validate-only: 'true'
+          repository: example/shop
+          commit: ${{ steps.fixture.outputs.sha }}
+          document: ${{ steps.fixture.outputs.document }}
+      - env:
+          RESULT: ${{ steps.action.outputs.result }}
+          COUNT: ${{ steps.action.outputs.services }}
+        run: test "$RESULT" = validated && test "$COUNT" = 2
+      - run: docker build --tag inframap:test .
+      - run: docker run --rm --entrypoint node inframap:test --check server/drafts.mjs

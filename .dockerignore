@@ -1,0 +1,15 @@
+**
+!Dockerfile
+!package.json
+!package-lock.json
+!index.html
+!vite.config.mjs
+!server
+!server/*.mjs
+!src
+!src/**
+!public
+!public/icons
+!public/icons/**
+!LICENSE
+!NOTICE.md
