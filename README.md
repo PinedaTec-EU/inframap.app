@@ -67,11 +67,17 @@ For a server install, set `PORTAL_ORIGIN` to the exact browser origin. Produce a
 
 Confirmation accepts a stable `serviceInstanceId`, `version`, decimal string `runId`, positive `runAttempt` and UTC `confirmedAt` with milliseconds. The caller must verify the deployment and its run before making this attestation. The server authenticates the caller and constructs the URL from operator configuration. It does not query GitHub.
 
+## Feedback and forks
+
+Open an issue for a bug or feature request. Use a minimal example with invented data and remove credentials and installation details. You can fork the project and run the checks locally. This repository does not accept external pull requests.
+
+Upstream checks run only on branch pushes by the maintainer. Issues, comments, forks and pull requests do not start those jobs. A fork needs its own runner configuration and maintainer policy to enable CI. The bundled Action runs in the workflow that calls it.
+
 ## Checks and releases
 
 Run `npm test` for the temporary consumer, HTTPS, MCP, audit and restart tests. Run `npm run build`, `npx playwright install chromium` and `npm run test:browser` for the synthetic browser checks. Set `EVIDENCE_DIR` outside the checkout to save the three screenshots.
 
-After reviewing checks on main, dispatch **Publish reviewed image**. Record the source commit and the digest from the workflow summary. Verify package access before deployment. Use the digest for installation. Before an upgrade, pause publishers, stop the single writer and back up the entire data volume together with its base inventory and configuration. Restore to a separate volume first and check login, IDs, links, history and confirmations. Keep the old image and paired backup until the upgraded instance passes those checks. To roll back, stop the new writer and restore the old image, configuration and matching data copy. Reconcile any writes accepted since the backup before reopening publication.
+After reviewing checks on main, the maintainer can manually dispatch **Publish reviewed image** from that branch. Record the source commit and the digest from the workflow summary. Verify package access before deployment. Use the digest for installation. Before an upgrade, pause publishers, stop the single writer and back up the entire data volume together with its base inventory and configuration. Restore to a separate volume first and check login, IDs, links, history and confirmations. Keep the old image and paired backup until the upgraded instance passes those checks. To roll back, stop the new writer and restore the old image, configuration and matching data copy. Reconcile any writes accepted since the backup before reopening publication.
 
 ## License
 

@@ -1,11 +1,15 @@
 name: Publish reviewed image
 on: workflow_dispatch
+concurrency: publish-reviewed-image
 permissions:
   contents: read
 jobs:
   release:
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    if: >-
+      github.repository_id == '1519425826' &&
+      github.actor_id == '8026507' && github.triggering_actor == github.actor &&
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, pinedatec, Linux, X64]
     timeout-minutes: 20
     permissions:
       contents: read
@@ -14,6 +18,16 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+      - name: Isolate job configuration
+        run: |
+          state="$(mktemp -d "$RUNNER_TEMP/inframap.XXXXXXXX")"
+          mkdir "$state/docker"
+          {
+            echo "DOCKER_CONFIG=$state/docker"
+            echo "NPM_CONFIG_USERCONFIG=/dev/null"
+            echo "NPM_CONFIG_CACHE=$state/npm"
+            echo "TMPDIR=$state"
+          } >> "$GITHUB_ENV"
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: '24'
@@ -30,7 +44,16 @@ jobs:
           REGISTRY_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          trap 'docker logout ghcr.io >/dev/null' EXIT
-          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          # Bypass persistent credential helpers on the runner.
+          export DOCKER_CONFIG
+          DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/registry.XXXXXXXX")"
+          trap 'rm -f -- "$DOCKER_CONFIG/config.json"' EXIT
+          node --input-type=module <<'JS'
+          import {writeFileSync} from 'node:fs';
+          const {DOCKER_CONFIG,GITHUB_ACTOR,REGISTRY_TOKEN}=process.env;
+          const auth=Buffer.from(GITHUB_ACTOR+':'+REGISTRY_TOKEN).toString('base64');
+          writeFileSync(DOCKER_CONFIG+'/config.json',JSON.stringify({auths:{'ghcr.io':{auth}}}),{mode:0o600});
+          JS
+          unset REGISTRY_TOKEN
           docker push "$IMAGE"
           docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE" | tee -a "$GITHUB_STEP_SUMMARY"
